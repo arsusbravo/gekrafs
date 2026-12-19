@@ -5,9 +5,8 @@ namespace Database\Seeders;
 use App\Models\Event;
 use App\Models\User;
 use Database\Seeders\Concerns\CopiesSiteImages;
-use Illuminate\Database\Seeder;
 
-class EventSeeder extends Seeder
+class EventSeeder extends ProductionSafeSeeder
 {
     use CopiesSiteImages;
 

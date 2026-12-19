@@ -15,6 +15,17 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // Production runs behind the Traefik reverse proxy, which terminates HTTPS. Trust its
+        // X-Forwarded-* headers so URLs use https and request->ip() is the visitor's address.
+        // The container publishes no ports, so only the proxy can reach it.
+        $middleware->trustProxies(
+            at: '*',
+            headers: Request::HEADER_X_FORWARDED_FOR
+                | Request::HEADER_X_FORWARDED_HOST
+                | Request::HEADER_X_FORWARDED_PORT
+                | Request::HEADER_X_FORWARDED_PROTO,
+        );
+
         $middleware->web(append: [
             SetLocale::class,
             SecurityHeaders::class,

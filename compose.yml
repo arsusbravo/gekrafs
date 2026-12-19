@@ -1,0 +1,51 @@
+# Production. Started on the server with: docker compose up -d --build
+# SITE and DOMAIN come from .env (see .env.production.example).
+# Traefik (network "proxy") and the shared MySQL 8.4 (network "db", host "mysql") run separately.
+#
+# This app uses no queued jobs and no scheduled tasks, so there are no queue or scheduler services.
+
+services:
+  app:
+    image: ${SITE:?Set SITE in .env}:latest
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    environment:
+      # On every start: run only new migrations (never seeders), then cache config/routes/views.
+      AUTORUN_ENABLED: "true"
+      AUTORUN_LARAVEL_MIGRATION_SEED: "false"
+      # Uploads live in public/uploads (a real folder, no symlink), so storage:link is not needed.
+      AUTORUN_LARAVEL_STORAGE_LINK: "false"
+      PHP_OPCACHE_ENABLE: "1"
+      # Take the visitor's IP from Traefik's X-Forwarded-For (login rate limiting, logs).
+      TRUSTED_PROXY: local
+    volumes:
+      - storage:/var/www/html/storage/app
+      # Images uploaded in the admin (events, news, images inside articles).
+      - uploads:/var/www/html/public/uploads
+    networks:
+      - proxy
+      - db
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--show-error", "--output", "/dev/null", "http://localhost:8080/up"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    labels:
+      - traefik.enable=true
+      - traefik.http.routers.${SITE}.rule=Host(`${DOMAIN:?Set DOMAIN in .env}`)
+      - traefik.http.routers.${SITE}.entrypoints=websecure
+      - traefik.http.routers.${SITE}.tls.certresolver=le
+      - traefik.http.services.${SITE}.loadbalancer.server.port=8080
+      - traefik.docker.network=proxy
+
+volumes:
+  storage:
+  uploads:
+
+networks:
+  proxy:
+    external: true
+  db:
+    external: true

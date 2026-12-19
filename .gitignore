@@ -17,6 +17,7 @@
 /public/fonts-manifest.dev.json
 /public/hot
 /public/storage
+/public/build
 /storage/*.key
 /storage/pail
 /vendor
@@ -31,3 +32,13 @@ Thumbs.db
 /boost.json
 /CLAUDE.md
 /AGENTS.md
+
+# Secrets and data exports: never commit these
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.sql
+*.sql.gz
+*.sqlite
+*.sqlite-journal

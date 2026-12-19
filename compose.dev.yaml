@@ -1,0 +1,82 @@
+# Local development in Docker (an alternative to Herd; both can be used side by side).
+#   docker compose -f compose.dev.yaml up -d
+#   site:  http://localhost:8095   (DEV_APP_PORT)
+#   MySQL: 127.0.0.1:33095         (DEV_DB_PORT), database/user "gekrafs", password "secret"
+#
+# The code is mounted, and Laravel reads your normal .env (the one Herd uses). The settings
+# below are real environment variables, which win over .env, so .env itself stays untouched.
+# Nothing here caches config, so Herd keeps working exactly as before.
+
+name: gekrafs-dev
+
+services:
+  app:
+    image: serversideup/php:8.4-fpm-nginx
+    ports:
+      - "${DEV_APP_PORT:-8095}:8080"
+    volumes:
+      - .:/var/www/html
+    environment:
+      # Only run new migrations on start; never cache config (Herd shares bootstrap/cache).
+      AUTORUN_ENABLED: "true"
+      AUTORUN_LARAVEL_OPTIMIZE: "false"
+      AUTORUN_LARAVEL_CONFIG_CACHE: "false"
+      AUTORUN_LARAVEL_ROUTE_CACHE: "false"
+      AUTORUN_LARAVEL_VIEW_CACHE: "false"
+      AUTORUN_LARAVEL_EVENT_CACHE: "false"
+      AUTORUN_LARAVEL_STORAGE_LINK: "false"
+      AUTORUN_LARAVEL_MIGRATION_SEED: "false"
+      PHP_OPCACHE_ENABLE: "0"
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_URL: "http://localhost:${DEV_APP_PORT:-8095}"
+      SESSION_SECURE_COOKIE: "false"
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: gekrafs
+      DB_USERNAME: gekrafs
+      DB_PASSWORD: secret
+      QUEUE_CONNECTION: sync
+      MAIL_MAILER: log
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  vite:
+    image: node:22-alpine
+    working_dir: /app
+    # Linux needs its own node_modules (your Mac's are for macOS), kept in a volume.
+    # init + exec: Vite gets the stop signal and removes public/hot, so Herd is not left
+    # pointing at a dev server that is gone.
+    init: true
+    command: sh -c "npm ci && exec npm run dev"
+    ports:
+      - "5173:5173"
+    environment:
+      # laravel-vite-plugin then listens on 0.0.0.0 and writes http://localhost:5173 to public/hot.
+      LARAVEL_SAIL: "1"
+    volumes:
+      - .:/app
+      - node_modules:/app/node_modules
+
+  mysql:
+    image: mysql:8.4
+    ports:
+      - "127.0.0.1:${DEV_DB_PORT:-33095}:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: secret
+      MYSQL_DATABASE: gekrafs
+      MYSQL_USER: gekrafs
+      MYSQL_PASSWORD: secret
+    volumes:
+      - mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-psecret"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  mysql:
+  node_modules:

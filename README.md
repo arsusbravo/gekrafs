@@ -1,58 +1,184 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# GEKRAFS DPLN Belanda
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Website of GEKRAFS DPLN Belanda: a public site (Blade, English/Dutch/Indonesian) and an admin
+area (Vue 3 SPA) for events, news and users. Laravel 13, PHP 8.4, Node 22, MySQL.
 
-## About Laravel
+## Local development
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+### With Herd (unchanged)
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+The site runs at http://gekrafs.test with your normal `.env`.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
-
-## Learning Laravel
-
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
-
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
-
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```sh
+composer install
+npm ci
+npm run dev        # or: npm run build
+php artisan test
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+### With Docker (optional, next to Herd)
 
-## Contributing
+```sh
+docker compose -f compose.dev.yaml up -d      # app, Vite (hot reload), MySQL 8.4
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+- Site: http://localhost:8095 (change with `DEV_APP_PORT`)
+- Vite dev server: http://localhost:5173
+- MySQL: `127.0.0.1:33095` (change with `DEV_DB_PORT`), database and user `gekrafs`, password `secret`
 
-## Code of Conduct
+New migrations run automatically on start. Other commands:
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```sh
+docker compose -f compose.dev.yaml exec app php artisan migrate
+docker compose -f compose.dev.yaml exec app php artisan db:seed   # demo content and accounts
+docker compose -f compose.dev.yaml logs -f
+docker compose -f compose.dev.yaml down          # stop (add -v to delete the dev database)
+```
 
-## Security Vulnerabilities
+The containers use your `.env` but override the database and URL settings, and they never cache
+config, so Herd keeps working at the same time. If Vite is killed instead of stopped and
+`public/hot` stays behind, delete that file (otherwise Herd pages look for a dev server).
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Production (Docker)
 
-## License
+The server runs Traefik (network `proxy`) and a shared MySQL 8.4 (network `db`, host `mysql`)
+separately. This repository provides only the app container (`compose.yml`).
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+### First deploy
+
+```sh
+./add-site.sh gekrafs arsusbravo/gekrafs gekrafs.nl
+```
+
+The repository is cloned to `/srv/apps/gekrafs`. Create `.env` there from
+`.env.production.example` and fill in `SITE`, `DOMAIN`, `APP_KEY`, `APP_URL` and the `DB_*` values.
+Then start it:
+
+```sh
+cd /srv/apps/gekrafs
+docker compose up -d --build
+```
+
+Every push to `main` deploys again (`.github/workflows/deploy.yml`).
+
+On every start, the container runs only migrations that have not run yet (`migrate --force`), then
+caches config, routes and views. It never runs seeders. In production these commands are blocked:
+`migrate:fresh`, `migrate:refresh`, `migrate:reset`, `migrate:rollback`, `db:wipe` and `db:seed`.
+
+### Everyday commands (in `/srv/apps/gekrafs`)
+
+```sh
+docker compose ps                                  # status and health
+docker compose logs -f app                         # application and web server logs
+docker compose exec app php artisan about
+docker compose exec app php artisan migrate:status
+docker compose exec app php artisan down           # maintenance mode (a rebuild ends it)
+docker compose exec app php artisan up
+docker compose up -d --build                       # rebuild and restart after a change
+```
+
+User files live in two Docker volumes, which survive rebuilds:
+
+| Volume (project `gekrafs`) | Path in the container | Contents |
+|---|---|---|
+| `gekrafs_uploads` | `/var/www/html/public/uploads` | images uploaded in the admin (events, news, article images) |
+| `gekrafs_storage` | `/var/www/html/storage/app` | Laravel's private storage (currently empty) |
+
+Check the real names with `docker volume ls` if the deploy script uses another project name.
+
+Backup of the database:
+
+```sh
+docker exec mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --routines --events <DB_NAME>' > ~/backups/gekrafs-$(date +%F).sql
+```
+
+## Moving the data from the old server
+
+Never put a dump inside the repository folder: it must stay out of Git and out of the image.
+`*.sql` is ignored by Git and by the Docker build, but keep dumps in your home folder anyway
+(for example `~/gekrafs.sql`).
+
+1. **Put the old site in maintenance mode**, so nothing changes during the move. In the old
+   site's folder:
+
+   ```sh
+   php artisan down
+   ```
+
+2. **Export the database on the old server:**
+
+   ```sh
+   mysqldump --single-transaction --routines --events --default-character-set=utf8mb4 \
+     -u <OLD_DB_USER> -p admin_gekrafs > ~/gekrafs.sql
+   ```
+
+   Do not add `--databases`: the dump must not contain `CREATE DATABASE` or `USE`, so it can be
+   loaded into a database with another name. Copy it to the new server, outside `/srv/apps`:
+
+   ```sh
+   scp ~/gekrafs.sql ario@84.244.137.24:~/gekrafs.sql
+   ```
+
+3. **Stop the app on the new server**, so it doesn't write to the database during the import:
+
+   ```sh
+   cd /srv/apps/gekrafs && docker compose stop app
+   ```
+
+   **Empty database required for some dumps.** `mysqldump` writes `DROP TABLE IF EXISTS` before
+   each table by default, so it replaces the tables the first start created. A dump without those
+   lines, like a phpMyAdmin export with default settings, fails with "Table ... already exists".
+   In that case, empty the target database first:
+
+   ```sh
+   grep -c 'DROP TABLE IF EXISTS' ~/gekrafs.sql    # 0 means: empty the database first
+   docker exec mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -e "DROP DATABASE <DB_NAME>; CREATE DATABASE <DB_NAME> CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"'
+   ```
+
+   Dropping the database keeps the user and its grants. Only do this on the new server.
+
+4. **Import:**
+
+   ```sh
+   docker exec -i mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot <DB_NAME>' < ~/gekrafs.sql
+   ```
+
+5. **Start the app.** Only migrations that are newer than the dump run:
+
+   ```sh
+   docker compose start app
+   docker compose logs app | grep -iE 'migrat|nothing'    # expect "Nothing to migrate" if the code is unchanged
+   ```
+
+6. **Copy the uploaded files.** On the old (Plesk) server the uploads are in the site's
+   `public/uploads` folder, and Laravel's private files in `storage/app`:
+
+   ```sh
+   # old server
+   tar -C <OLD_SITE>/public/uploads -czf ~/gekrafs-uploads.tgz .
+   tar -C <OLD_SITE>/storage/app -czf ~/gekrafs-storage.tgz .
+   scp ~/gekrafs-*.tgz ario@84.244.137.24:~/
+
+   # new server: unpack into the volumes, owned by www-data (uid 33)
+   docker run --rm -v gekrafs_uploads:/dest -v ~/gekrafs-uploads.tgz:/src.tgz:ro alpine \
+     sh -c 'tar -xzf /src.tgz -C /dest && chown -R 33:33 /dest'
+   docker run --rm -v gekrafs_storage:/dest -v ~/gekrafs-storage.tgz:/src.tgz:ro alpine \
+     sh -c 'tar -xzf /src.tgz -C /dest && chown -R 33:33 /dest'
+   ```
+
+7. **Compare row counts** on the old and the new server:
+
+   ```sh
+   # old server
+   mysql -u <OLD_DB_USER> -p admin_gekrafs -e "SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM events) AS events, (SELECT COUNT(*) FROM posts) AS posts, (SELECT COUNT(*) FROM migrations) AS migrations"
+   # new server
+   docker exec mysql sh -c 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot <DB_NAME> -e "SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM events) AS events, (SELECT COUNT(*) FROM posts) AS posts, (SELECT COUNT(*) FROM migrations) AS migrations"'
+   ```
+
+   `sessions` and `cache` will differ: Laravel deletes expired sessions by itself.
+   Also check that the number of files matches:
+   `find <OLD_SITE>/public/uploads -type f | wc -l` on the old server against
+   `docker compose exec app find public/uploads -type f | wc -l` on the new one.
+
+Then point the DNS of `gekrafs.nl` to the new server, check the site, log in to `/admin`, and
+delete the dump and the archives (`rm ~/gekrafs.sql ~/gekrafs-*.tgz`) on both servers.

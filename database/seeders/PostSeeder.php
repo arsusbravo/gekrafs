@@ -6,12 +6,11 @@ use App\Models\Event;
 use App\Models\Post;
 use App\Models\User;
 use Database\Seeders\Concerns\CopiesSiteImages;
-use Illuminate\Database\Seeder;
 
 /**
  * News posts are reports of past events, so run EventSeeder first.
  */
-class PostSeeder extends Seeder
+class PostSeeder extends ProductionSafeSeeder
 {
     use CopiesSiteImages;
 
